@@ -1,0 +1,22 @@
+{
+  "slides": [
+    {
+      "id": "S01",
+      "layers": [
+        { "id": "background", "type": "background", "provenance": "imagegen", "prompt": "示例占位提示词：生成深蓝留白背景", "file": "assets/S01-bg.png", "box": [0, 0, 1600, 900] },
+        { "id": "frame", "type": "shape", "geometry": "roundRect", "fill": "112D48", "stroke": "5CD9DF", "box": [80, 165, 920, 400] },
+        { "id": "book-icon", "type": "svg", "role": "icon", "file": "assets/book.svg", "box": [1040, 255, 260, 260] },
+        { "id": "heading", "type": "text", "copy": "title", "color": "FFFFFF", "fontSize": 48, "bold": true, "box": [125, 220, 740, 100] },
+        { "id": "subheading", "type": "text", "copy": "subtitle", "color": "FAE1A2", "fontSize": 28, "box": [125, 345, 740, 80] }
+      ]
+    },
+    {
+      "id": "S02",
+      "layers": [
+        { "id": "background", "type": "background", "provenance": "imagegen", "prompt": "示例占位提示词：生成靛蓝留白背景", "file": "assets/S02-bg.png", "box": [0, 0, 1600, 900] },
+        { "id": "heading", "type": "text", "copy": "title", "color": "FFFFFF", "fontSize": 40, "box": [120, 112, 1200, 110] },
+        { "id": "body", "type": "text", "copy": "agenda", "color": "FFFFFF", "fontSize": 32, "box": [120, 255, 1100, 215] }
+      ]
+    }
+  ]
+}

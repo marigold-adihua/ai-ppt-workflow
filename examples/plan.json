@@ -1,0 +1,19 @@
+{
+  "title": "城市阅读节 · 虚构示例",
+  "style": "深靛蓝、青色线条、金色点缀。大标题留白，正文靠左。",
+  "canvas": { "width": 1600, "height": 900 },
+  "references": [{ "id": "sample", "file": "inputs/style.png", "role": "配色与留白" }],
+  "sources": [{ "id": "brief", "file": "inputs/brief.md" }],
+  "slides": [
+    {
+      "id": "S01", "purpose": "介绍计划名称与主题", "brief": "标题靠左，角落摆放阅读图标。",
+      "evidence": [{ "source": "brief", "locator": "活动主题" }], "openQuestions": [], "design": "design/S01.png",
+      "copy": [{ "id": "title", "text": "城市阅读节" }, { "id": "subtitle", "text": "从身边的书页出发" }]
+    },
+    {
+      "id": "S02", "purpose": "展示两个活动环节", "brief": "两行文本，下方保留阅读区。",
+      "evidence": [{ "source": "brief", "locator": "活动安排" }], "openQuestions": [], "design": "design/S02.png",
+      "copy": [{ "id": "title", "text": "活动安排" }, { "id": "agenda", "text": "交换一本书\n分享一段话" }]
+    }
+  ]
+}

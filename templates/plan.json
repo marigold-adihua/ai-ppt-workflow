@@ -1,0 +1,18 @@
+{
+  "title": "项目名称",
+  "style": "配色、字体层级、留白、材质、允许和排除的元素",
+  "canvas": { "width": 1600, "height": 900 },
+  "references": [{ "id": "style-01", "file": "inputs/style.png", "role": "确定构图、配色和材质" }],
+  "sources": [{ "id": "proposal", "file": "inputs/proposal.pdf" }],
+  "slides": [
+    {
+      "id": "S01",
+      "purpose": "本页需要观众理解的结论",
+      "brief": "画面分区、视觉主体、文字位置和设计意图",
+      "evidence": [{ "source": "proposal", "locator": "第 2 页，项目摘要" }],
+      "openQuestions": [],
+      "design": "design/S01.png",
+      "copy": [{ "id": "title", "text": "已核验的逐字标题" }]
+    }
+  ]
+}
