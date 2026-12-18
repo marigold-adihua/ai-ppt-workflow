@@ -1,5 +1,6 @@
 """End-to-end example using geometric fixtures in place of live model output."""
 import argparse
+import json
 from pathlib import Path
 import re
 import shutil
@@ -9,7 +10,7 @@ import sys
 import tempfile
 import zlib
 
-from workflow import REPO
+from workflow import REPO, sha
 
 
 def png(path, color):
@@ -48,16 +49,55 @@ def main():
             png(project / f'design/S{number:02d}.png', (17, 43, number))
             png(project / f'assets/S{number:02d}-bg.png', (9, 42, number))
         shutil.copyfile(REPO / 'examples/book.svg', project / 'assets/book.svg')
+        assert '尚未人工通过' in run('prompts', project, expected=1)
         assert '尚未人工通过' in run('build', project, '--mode', 'draft', expected=1)
+        assert '尚未人工通过' in run('handoff', project, expected=1)
         digest = re.search(r'[0-9a-f]{64}', run('review', project)).group()
+        report = (project / 'build/plan-review.md').read_text(encoding='utf-8')
+        assert '总页数：2' in report and '从身边的书页出发' in report and digest in report
         run('approve', project, '--reviewer', '虚构测试审批人', '--digest', digest)
         run('check', project, '--stage', 'generate')
+        run('prompts', project)
+        assert '从身边的书页出发' in (project / 'build/prompts/S01.md').read_text(encoding='utf-8')
         original = source.read_bytes()
         source.write_bytes(original + b'\nchanged')
         assert '必须重新核验' in run('check', project, '--stage', 'generate', expected=1)
         source.write_bytes(original)
-        assert '缺少单页视觉稿' in run('build', project, '--mode', 'final', expected=1)
-        run('build', project, '--mode', 'draft')
+        # Reusing an old source file does not bypass the separate design handoff.
+        assert '尚未完成交接' in run('build', project, '--mode', 'final', expected=1)
+        assert '尚未登记逐页设计图' in run('handoff', project, expected=1)
+        run('record-design', project, '--slide', 'S01', '--prompt', 'build/prompts/S01.md', '--model', 'test fixture')
+        assert '设计图尚未齐全' in run('handoff', project, expected=1)
+        run('record-design', project, '--slide', 'S02', '--prompt', 'build/prompts/S02.md', '--model', 'test fixture')
+        # An original style sample cannot accidentally become a generated design.
+        design_two = project / 'design/S02.png'
+        original_two = design_two.read_bytes()
+        design_two.write_bytes((project / 'inputs/style.png').read_bytes())
+        run('record-design', project, '--slide', 'S02', '--prompt', 'build/prompts/S02.md', '--model', 'test fixture')
+        assert '原始风格样图完全相同' in run('handoff', project, expected=1)
+        run('record-design', project, '--slide', 'S02', '--prompt', 'build/prompts/S02.md', '--model',
+            'provided test fixture', '--provided')
+        run('handoff', project)
+        design_two.write_bytes(original_two)
+        run('record-design', project, '--slide', 'S02', '--prompt', 'build/prompts/S02.md', '--model', 'test fixture')
+        run('handoff', project)
+        assert (project / 'build/design-gallery.html').is_file()
+        assert '可开始拆解复原' in run('check', project, '--stage', 'rebuild')
+        design = project / 'design/S01.png'
+        original_design = design.read_bytes()
+        png(design, (18, 43, 1))
+        assert '设计图已变更' in run('check', project, '--stage', 'rebuild', expected=1)
+        run('record-design', project, '--slide', 'S01', '--prompt', 'build/prompts/S01.md', '--model', 'test fixture')
+        assert '设计版本发生变化' in run('check', project, '--stage', 'rebuild', expected=1)
+        design.write_bytes(original_design)
+        run('record-design', project, '--slide', 'S01', '--prompt', 'build/prompts/S01.md', '--model', 'test fixture')
+        run('handoff', project)
+        assert '拆解清单未绑定' in run('check', project, '--stage', 'assemble', expected=1)
+        layers_path = project / 'layers.json'
+        layers = json.loads(layers_path.read_text(encoding='utf-8'))
+        for page in layers['slides']:
+            page['designSha256'] = sha(project / f'design/{page["id"]}.png')
+        layers_path.write_text(json.dumps(layers, ensure_ascii=False), encoding='utf-8')
         background = project / 'assets/S01-bg.png'
         original_background = background.read_bytes()
         background.write_bytes((project / 'design/S01.png').read_bytes())
@@ -79,7 +119,7 @@ def main():
         run('compare', project)
         comparison = (project / 'build/compare.html').read_text(encoding='utf-8')
         assert comparison.count('<figure>') == 4
-    print('Smoke check passed: review gate, revision invalidation, draft, editable decks, and comparison.')
+    print('Smoke check passed: planning, approval, prompts, complete design handoff, rebuild, editable decks, and comparison.')
 
 
 if __name__ == '__main__':

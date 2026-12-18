@@ -81,6 +81,12 @@ def review(project):
     sources = indexed(plan['sources'], '源文档')
     slides = indexed(plan['slides'], '策划页')
     require(refs and sources and slides, '请至少提供一张风格样图、一份源文档和一页策划')
+    if 'pageCount' in plan:
+        require(type(plan['pageCount']) is int and plan['pageCount'] == len(slides),
+                '策划页数与 slides 数量不一致')
+    for field in ('audience', 'objective', 'narrative'):
+        if field in plan:
+            require(nonempty(plan[field]), f'策划缺少 {field}')
     for ref in refs.values():
         require(nonempty(ref['role']), f'{ref["id"]} 缺少风格样图用途')
         image_size(project_file(project, ref['file']))
@@ -110,6 +116,148 @@ def require_approval(project, digest):
     record = read_json(record_path)
     require(record.get('status') == 'approved' and record.get('digest') == digest
             and nonempty(record.get('reviewer')), '当前策划或输入已变化，必须重新核验并通过')
+
+
+def review_report(project, plan, digest):
+    """Human-readable stage-one planning deliverable, including the actual copy."""
+    lines = [f'# {plan["title"]} | 第一阶段：逐页策划', '',
+             f'- 总页数：{len(plan["slides"])}',
+             f'- 画布：{plan["canvas"]["width"]} × {plan["canvas"]["height"]}',
+             f'- 受众：{plan.get("audience", "未单独指定")}',
+             f'- 展示目标：{plan.get("objective", "未单独指定")}',
+             f'- 叙事主线：{plan.get("narrative", "见逐页顺序")}', '',
+             '## 整套视觉风格', '', plan['style'], '', '### 风格参考']
+    lines.extend(f'- {ref["id"]} · {ref["file"]}：{ref["role"]}' for ref in plan['references'])
+    lines.extend(['', '### 内容来源'])
+    lines.extend(f'- {source["id"]} · {source["file"]}' for source in plan['sources'])
+    for number, slide in enumerate(plan['slides'], 1):
+        lines.extend(['', f'## {number:02d} / {slide["id"]} · {slide["purpose"]}', '',
+                      '### 版式及主体', slide['brief'], '', '### 逐字上屏稿'])
+        lines.extend(f'- {copy["id"]}：{copy["text"]}' for copy in slide['copy'])
+        lines.extend(['', '### 证据'])
+        lines.extend(f'- {evidence["source"]} · {evidence["locator"]}' for evidence in slide['evidence'])
+        questions = slide['openQuestions']
+        lines.extend(['', '### 待人工核验', *[f'- {question}' for question in questions]] if questions else ['', '待核验：无'])
+    lines.extend(['', '## 核验版本', '', f'SHA-256: {digest}', ''])
+    directory = project / 'build'
+    directory.mkdir(exist_ok=True)
+    report = directory / 'plan-review.md'
+    report.write_text('\n'.join(lines), encoding='utf-8')
+    return report
+
+
+def slide_prompt(plan, slide, index):
+    canvas = plan['canvas']
+    lines = [f'# 设计图 {slide["id"]}（第 {index} / {len(plan["slides"])} 页）', '',
+             f'生成一张完整、独立的演示文稿页面图片，目标画布 {canvas["width"]} × {canvas["height"]}，保持画幅。',
+             f'项目：{plan["title"]}。受众：{plan.get("audience", "见项目资料")}。',
+             f'展示目标：{plan.get("objective", "见逐页策划")}。叙事：{plan.get("narrative", "按策划页顺序")}。',
+             f'本页结论：{slide["purpose"]}。', '', '## 统一视觉语言', plan['style'], '',
+             '随生图调用提供以下实际参考图；每张只承担其指定角色。']
+    lines.extend(f'- {ref["file"]}：{ref["role"]}' for ref in plan['references'])
+    lines.extend(['', '## 本页构图', slide['brief'], '', '## 已人工审阅的逐字文字'])
+    lines.extend(f'- {copy["id"]}：{copy["text"]}' for copy in slide['copy'])
+    lines.extend(['', '## 真实证据与来源（用于核验，不自动作为画面文字）'])
+    lines.extend(f'- {e["source"]} · {e["locator"]}' for e in slide['evidence'])
+    lines.extend(['', '保持准确文字、数字、公式和图例；不要新增事实或装饰性数据。真实证据图请预留独立区域或按真实参考处理。',
+                  '展现完整构图、层级、文字框、图标和视觉主体，保留可识别的对象轮廓与文字区，不把多页拼成一张图。',
+                  '只输出本页完整设计图，作为第二阶段拆解和复原的直接参考。', ''])
+    return '\n'.join(lines)
+
+
+def write_prompts(project, plan):
+    directory = project / 'build' / 'prompts'
+    directory.mkdir(parents=True, exist_ok=True)
+    for index, slide in enumerate(plan['slides'], 1):
+        output = directory / f'{slide["id"]}.md'
+        output.write_text(slide_prompt(plan, slide, index), encoding='utf-8')
+    print(f'第一阶段：已输出 {len(plan["slides"])} 份逐页生图提示词：{directory}')
+
+
+def record_design(project, plan, digest, slide_id, prompt_file, model, provided=False):
+    slides = indexed(plan['slides'], '策划页')
+    require(slide_id in slides, f'没有该页面：{slide_id}')
+    require(nonempty(model), '请记录实际使用的生图模型')
+    slide = slides[slide_id]
+    design = project_file(project, slide['design'])
+    require_ratio(design, plan['canvas'])
+    prompt = project_file(project, prompt_file)
+    require(nonempty(prompt.read_text(encoding='utf-8-sig')), '实际生图提示词不能为空')
+    path = project / 'design' / 'records.json'
+    state = read_json(path) if path.is_file() else {}
+    if state.get('planDigest') != digest:
+        state = {'planDigest': digest, 'pages': {}}
+    # 保存实际提示词的项目内副本，避免重跑 prompts 时覆盖已选设计的记录。
+    saved_prompt = project / 'design' / f'{slide_id}.prompt.md'
+    if prompt != saved_prompt.resolve():
+        shutil.copyfile(prompt, saved_prompt)
+    state['pages'][slide_id] = {
+        'design': slide['design'], 'sha256': sha(design), 'model': model.strip(),
+        'origin': 'provided' if provided else 'imagegen',
+        'prompt': saved_prompt.relative_to(project).as_posix(), 'promptSha256': sha(saved_prompt),
+    }
+    write_json(path, state)
+    print(f'第一阶段：已登记 {slide_id} 原始设计图和生图记录。当前版本已登记 {len(state["pages"])} / {len(slides)} 页。')
+
+
+def design_snapshot(project, plan, digest):
+    path = project / 'design' / 'records.json'
+    require(path.is_file(), '第一阶段尚未登记逐页设计图，请先执行 record-design')
+    records = read_json(path)
+    require(records.get('planDigest') == digest, '设计图对应旧策划，需按当前批准版本重新生成或核验并登记')
+    pages = records['pages']
+    expected = {slide['id'] for slide in plan['slides']}
+    require(set(pages) == expected, f'第一阶段设计图尚未齐全：{", ".join(sorted(expected - set(pages)))}')
+    snapshot = []
+    hashes = set()
+    reference_hashes = {sha(project_file(project, ref['file'])) for ref in plan['references']}
+    for slide in plan['slides']:
+        ident = slide['id']
+        record = pages[ident]
+        design = project_file(project, slide['design'])
+        require_ratio(design, plan['canvas'])
+        fingerprint = sha(design)
+        require(record['design'] == slide['design'] and record['sha256'] == fingerprint,
+                f'{ident} 设计图已变更，请重新登记 record-design')
+        require(fingerprint not in hashes and (fingerprint not in reference_hashes or record.get('origin') == 'provided'),
+                f'{ident} 设计图与其他页或原始风格样图完全相同')
+        hashes.add(fingerprint)
+        require(nonempty(record.get('model')) and sha(project_file(project, record['prompt'])) == record['promptSha256'],
+                f'{ident} 生图记录已变更，请重新登记 record-design')
+        snapshot.append({'id': ident, **record})
+    return {'planDigest': digest, 'pages': snapshot}
+
+
+def handoff(project, plan, digest):
+    snapshot = design_snapshot(project, plan, digest)
+    payload = [{'id': page['id'], 'design': str(project_file(project, page['design']))} for page in snapshot['pages']]
+    build(project, plan['canvas'], payload, 'draft', False)
+    gallery(project, plan)
+    write_json(project / 'design' / 'handoff.json', snapshot)
+    print(f'第一阶段完成：{len(payload)} 张设计图及单页视觉稿。可进入第二阶段拆解复原。')
+
+
+def require_handoff(project, plan, digest):
+    path = project / 'design' / 'handoff.json'
+    require(path.is_file(), '第一阶段尚未完成交接，请先保存和登记全部设计图，并执行 handoff')
+    require(read_json(path) == design_snapshot(project, plan, digest),
+            '第一阶段已交接的设计版本发生变化，请重新执行 handoff')
+
+
+def gallery(project, plan):
+    sections = []
+    for slide in plan['slides']:
+        design = project_file(project, slide['design'])
+        source = html.escape('../' + quote(design.relative_to(project).as_posix()), quote=True)
+        copy = ''.join(f'<li>{html.escape(item["text"])}</li>' for item in slide['copy'])
+        sections.append(f'<section><h2>{html.escape(slide["id"])} · {html.escape(slide["purpose"])}</h2>'
+                        f'<img src="{source}" alt="完整页面设计图" loading="lazy"><ul>{copy}</ul></section>')
+    path = project / 'build' / 'design-gallery.html'
+    path.write_text('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>第一阶段设计图</title>'
+                    '<style>body{background:#101823;color:#eef5ff;font:16px system-ui;margin:30px}'
+                    'section{max-width:1100px;margin:28px auto}img{width:100%;height:auto}</style>'
+                    f'<h1>{html.escape(plan["title"])} · 第一阶段逐页设计图</h1>{"".join(sections)}</html>', encoding='utf-8')
+    print(path)
 
 
 def image_size(path):
@@ -189,6 +337,8 @@ def prepare_layers(project, plan, selected):
         draft_path = project / 'build/drafts' / f'{ident}.pptx'
         require(draft_path.is_file(), f'{ident} 缺少单页视觉稿 PPTX，请先 build --mode draft')
         design_digest = sha(design)
+        require(manifest[ident].get('designSha256') == design_digest,
+                f'{ident} 拆解清单未绑定当前设计图，请对照第一阶段交接记录更新 designSha256 和图层')
         with ZipFile(draft_path) as draft:
             require(draft.testzip() is None and any(sha_bytes(draft.read(name)) == design_digest
                     for name in draft.namelist() if name.startswith('ppt/media/') and not name.endswith('/')),
@@ -376,14 +526,19 @@ def compare(project, plan):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('init', 'review', 'approve', 'check', 'build', 'verify', 'compare'):
+    for name in ('init', 'review', 'approve', 'prompts', 'record-design', 'handoff', 'check', 'build', 'verify', 'compare'):
         command = commands.add_parser(name)
         command.add_argument('project', type=Path)
         if name == 'approve':
             command.add_argument('--reviewer', required=True)
             command.add_argument('--digest', required=True)
+        if name == 'record-design':
+            command.add_argument('--slide', required=True)
+            command.add_argument('--prompt', required=True, help='实际使用的提示词文件，项目内相对路径')
+            command.add_argument('--model', required=True)
+            command.add_argument('--provided', action='store_true', help='用户明确提供的最终设计图')
         if name == 'check':
-            command.add_argument('--stage', choices=['generate', 'assemble'], required=True)
+            command.add_argument('--stage', choices=['generate', 'rebuild', 'assemble'], required=True)
         if name == 'build':
             command.add_argument('--mode', choices=['draft', 'final'], required=True)
             command.add_argument('--slide')
@@ -400,6 +555,7 @@ def main():
     plan, digest = review(project)
     if args.command == 'review':
         print(json.dumps(plan, ensure_ascii=False, indent=2))
+        print(f'第一阶段策划审阅稿：{review_report(project, plan, digest)}')
         print(f'当前审阅摘要 SHA-256: {digest}')
         return
     if args.command == 'approve':
@@ -413,6 +569,15 @@ def main():
     if args.command == 'check' and args.stage == 'generate':
         print(f'人工核验有效，可逐页生图：{digest}')
         return
+    if args.command == 'prompts':
+        write_prompts(project, plan)
+        return
+    if args.command == 'record-design':
+        record_design(project, plan, digest, args.slide, args.prompt, args.model, args.provided)
+        return
+    if args.command == 'handoff':
+        handoff(project, plan, digest)
+        return
     requested = getattr(args, 'slide', None)
     slides = [s for s in plan['slides'] if not requested or s['id'] == requested]
     require(slides, f'没有该页面：{requested}')
@@ -423,6 +588,12 @@ def main():
             require_ratio(path, plan['canvas'])
             payload.append({'id': slide['id'], 'design': str(path)})
         build(project, plan['canvas'], payload, 'draft', False)
+        return
+    require_handoff(project, plan, digest)
+    if args.command == 'check' and args.stage == 'rebuild':
+        print('第二阶段：第一阶段逐页设计图和批准版本有效，可开始拆解复原')
+        for page in read_json(project / 'design' / 'handoff.json')['pages']:
+            print(f'{page["id"]}: {page["design"]} | designSha256: {page["sha256"]}')
         return
     prepared = prepare_layers(project, plan, slides)
     if args.command == 'check':

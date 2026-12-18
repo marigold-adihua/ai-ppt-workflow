@@ -1,5 +1,9 @@
 {
   "title": "城市阅读节 · 虚构示例",
+  "audience": "社区读者",
+  "objective": "让听众理解活动主题及参与方式",
+  "narrative": "先介绍阅读节，再说明参与环节。",
+  "pageCount": 2,
   "style": "深靛蓝、青色线条、金色点缀。大标题留白，正文靠左。",
   "canvas": { "width": 1600, "height": 900 },
   "references": [{ "id": "sample", "file": "inputs/style.png", "role": "配色与留白" }],

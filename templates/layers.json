@@ -2,6 +2,7 @@
   "slides": [
     {
       "id": "S01",
+      "designSha256": "从第一阶段 handoff.json 读取当前设计图摘要",
       "layers": [
         { "id": "background", "type": "background", "file": "assets/S01-background.png", "provenance": "imagegen", "prompt": "记录实际完整背景提示词", "box": [0, 0, 1600, 900] },
         { "id": "title-frame", "type": "shape", "geometry": "roundRect", "fill": "122A50", "stroke": "3779A0", "box": [60, 62, 1000, 120] },

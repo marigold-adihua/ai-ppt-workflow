@@ -2,6 +2,7 @@
   "slides": [
     {
       "id": "S01",
+      "designSha256": "示例运行时写入实际摘要",
       "layers": [
         { "id": "background", "type": "background", "provenance": "imagegen", "prompt": "示例占位提示词：生成深蓝留白背景", "file": "assets/S01-bg.png", "box": [0, 0, 1600, 900] },
         { "id": "frame", "type": "shape", "geometry": "roundRect", "fill": "112D48", "stroke": "5CD9DF", "box": [80, 165, 920, 400] },
@@ -12,6 +13,7 @@
     },
     {
       "id": "S02",
+      "designSha256": "示例运行时写入实际摘要",
       "layers": [
         { "id": "background", "type": "background", "provenance": "imagegen", "prompt": "示例占位提示词：生成靛蓝留白背景", "file": "assets/S02-bg.png", "box": [0, 0, 1600, 900] },
         { "id": "heading", "type": "text", "copy": "title", "color": "FFFFFF", "fontSize": 40, "box": [120, 112, 1200, 110] },
