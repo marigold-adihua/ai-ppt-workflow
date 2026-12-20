@@ -1,9 +1,16 @@
 ---
 name: imagegen-ppt-workflow
 description: 根据用户给定的风格案例和展示资料策划 PPT。正式生图前与用户确认目标风格、总页数和逐页安排，获得视觉稿确认后拆解复原为可编辑 PPTX。
+license: MIT
+metadata:
+  author: marigold-adihua
+  version: "0.2.0"
+  repository: https://github.com/marigold-adihua/ai-ppt-workflow
 ---
 
 # 生图模型制作可编辑 PPT（两个阶段）
+
+项目发起与维护者为 marigold-adihua。此 Skill 随 [ai-ppt-workflow v0.2.0](https://github.com/marigold-adihua/ai-ppt-workflow/releases/tag/v0.2.0) 按 [MIT 许可证](../../LICENSE) 发布。[原始仓库](https://github.com/marigold-adihua/ai-ppt-workflow)
 
 完整任务默认从第一阶段开始。先阅读仓库的[操作手册](../../docs/workflow.md)与[生图提示词](../../docs/prompts.md)。需要调用脚本时从仓库根目录执行；若仅安装了 Skill，仍按相同两阶段顺序使用可用的生图及 PPT 工具并保存对应记录。
 

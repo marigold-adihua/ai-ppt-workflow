@@ -1,5 +1,7 @@
 # 生图模型制作可编辑 PPT
 
+项目发起与维护者为 [marigold-adihua](https://github.com/marigold-adihua)。[原始仓库](https://github.com/marigold-adihua/ai-ppt-workflow) · [v0.2.0 发布版](https://github.com/marigold-adihua/ai-ppt-workflow/releases/tag/v0.2.0) · [MIT 许可证](LICENSE) · [开发沿革](docs/provenance.md)
+
 一套面向科研汇报、竞赛答辩和项目路演的 PPT 制作工作流。它以用户提供的风格案例为参照，先设计完整页面，再将确认过的设计稿拆成文字、图片、图形等独立对象，交付可编辑的 PowerPoint。
 
 ## 工作流适合什么场景
