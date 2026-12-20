@@ -159,7 +159,11 @@ def slide_prompt(plan, slide, index):
     lines.extend(f'- {copy["id"]}：{copy["text"]}' for copy in slide['copy'])
     lines.extend(['', '## 真实证据与来源（用于核验，不自动作为画面文字）'])
     lines.extend(f'- {e["source"]} · {e["locator"]}' for e in slide['evidence'])
-    lines.extend(['', '保持准确文字、数字、公式和图例；不要新增事实或装饰性数据。真实证据图请预留独立区域或按真实参考处理。',
+    lines.extend(['', '## 场景与视觉验收',
+                  '用用户提供的样图对照构图、信息密度、字号层级、色彩和材质。每张样图只用于其指定维度，忽略截图界面、水印和与本页无关的原题材。',
+                  '根据受众、使用场景和观看距离决定信息密度。设置清晰的视觉焦点和阅读顺序，用统一网格、对齐与间距组织图文。用配图和图解说明内容，控制装饰、光效和纹理的强度。',
+                  '请以高完成度的专业演示文稿为目标。封面先建立主题辨识度，内页先保证信息可读和图例可辨。按投影比例检查中文、对比度、安全边距和细节。',
+                  '保持准确文字、数字、公式和图例；不要新增事实或装饰性数据。真实证据图请预留独立区域或按真实参考处理。',
                   '展现完整构图、层级、文字框、图标和视觉主体，保留可识别的对象轮廓与文字区，不把多页拼成一张图。',
                   '只输出本页完整设计图，作为第二阶段拆解和复原的直接参考。', ''])
     return '\n'.join(lines)
@@ -228,8 +232,21 @@ def design_snapshot(project, plan, digest):
     return {'planDigest': digest, 'pages': snapshot}
 
 
+def snapshot_digest(snapshot):
+    return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+
+
+def review_design(project, plan, snapshot):
+    gallery(project, plan)
+    print(f'当前设计图摘要 SHA-256: {snapshot_digest(snapshot)}')
+
+
 def handoff(project, plan, digest):
     snapshot = design_snapshot(project, plan, digest)
+    approval_file = project / 'design' / 'approval.json'
+    approval = read_json(approval_file) if approval_file.is_file() else {}
+    require(approval.get('digest') == snapshot_digest(snapshot) and nonempty(approval.get('reviewer')),
+            '当前设计图尚未获用户确认。请执行 review-design，确认整套图片效果后执行 approve-design')
     payload = [{'id': page['id'], 'design': str(project_file(project, page['design']))} for page in snapshot['pages']]
     build(project, plan['canvas'], payload, 'draft', False)
     gallery(project, plan)
@@ -526,10 +543,11 @@ def compare(project, plan):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('init', 'review', 'approve', 'prompts', 'record-design', 'handoff', 'check', 'build', 'verify', 'compare'):
+    for name in ('init', 'review', 'approve', 'prompts', 'record-design', 'review-design', 'approve-design',
+                 'handoff', 'check', 'build', 'verify', 'compare'):
         command = commands.add_parser(name)
         command.add_argument('project', type=Path)
-        if name == 'approve':
+        if name in {'approve', 'approve-design'}:
             command.add_argument('--reviewer', required=True)
             command.add_argument('--digest', required=True)
         if name == 'record-design':
@@ -574,6 +592,18 @@ def main():
         return
     if args.command == 'record-design':
         record_design(project, plan, digest, args.slide, args.prompt, args.model, args.provided)
+        return
+    if args.command in {'review-design', 'approve-design'}:
+        snapshot = design_snapshot(project, plan, digest)
+        if args.command == 'review-design':
+            review_design(project, plan, snapshot)
+        else:
+            require(nonempty(args.reviewer) and args.digest == snapshot_digest(snapshot),
+                    '审稿人或摘要无效，请核对当前 review-design 输出')
+            write_json(project / 'design' / 'approval.json',
+                       {'digest': args.digest, 'reviewer': args.reviewer.strip(),
+                        'date': datetime.now(timezone.utc).isoformat()})
+            print(f'已记录当前整套设计图的用户确认：{args.reviewer}')
         return
     if args.command == 'handoff':
         handoff(project, plan, digest)

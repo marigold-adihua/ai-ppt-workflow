@@ -31,6 +31,11 @@ def run(command, project, *args, expected=0):
     return result.stdout if expected == 0 else result.stderr
 
 
+def approve_design(project):
+    digest = re.search(r'[0-9a-f]{64}', run('review-design', project)).group()
+    run('approve-design', project, '--reviewer', '虚构视觉审稿人', '--digest', digest)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--powerpoint', action='store_true', help='render the example with Windows PowerPoint')
@@ -77,9 +82,13 @@ def main():
         assert '原始风格样图完全相同' in run('handoff', project, expected=1)
         run('record-design', project, '--slide', 'S02', '--prompt', 'build/prompts/S02.md', '--model',
             'provided test fixture', '--provided')
+        assert '尚未获用户确认' in run('handoff', project, expected=1)
+        approve_design(project)
         run('handoff', project)
         design_two.write_bytes(original_two)
         run('record-design', project, '--slide', 'S02', '--prompt', 'build/prompts/S02.md', '--model', 'test fixture')
+        assert '尚未获用户确认' in run('handoff', project, expected=1)
+        approve_design(project)
         run('handoff', project)
         assert (project / 'build/design-gallery.html').is_file()
         assert '可开始拆解复原' in run('check', project, '--stage', 'rebuild')

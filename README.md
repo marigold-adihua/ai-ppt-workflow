@@ -2,14 +2,17 @@
 
 一套从项目资料到完整视觉设计、再到可编辑 PowerPoint 的两阶段工作流。只需提交参考风格图片和 PPT 展示内容，就可以从第一阶段开始。Codex 负责阅读资料、规划整套页数和逐页内容、调用生图模型制作页面设计图，继而执行第二阶段拆解复原。
 
+开始前请自备想要模仿的 PPT 风格案例，例如样例页、截图或模板，并准备项目书或上屏资料。
+
 ```mermaid
 flowchart TB
     A[参考风格图 + 项目书 / 展示资料] --> B[阶段一：确定页数、叙事、风格与逐页内容]
     B --> C{人工核验策划}
     C -- 修改 --> B
     C -- 通过 --> D[逐页调用生图模型，生成完整页面设计图]
-    D --> E[核对设计图、保存提示词、形成整套设计图交接]
-    E --> F[阶段二：逐页分析、拆解、独立生成资产]
+    D --> E{用户看图后是否满意}
+    E -- 提出修改意见 --> D
+    E -- 确认整套设计图 --> F[阶段二：逐页分析、拆解、独立生成资产]
     F --> G[组装可编辑单页与合并 PPTX]
     G --> H[渲染并逐页对照设计图]
     H -- 有偏差 --> F
@@ -59,10 +62,12 @@ python scripts/workflow.py prompts work/my-deck
 
 ```bash
 python scripts/workflow.py record-design work/my-deck --slide S01 --prompt build/prompts/S01.md --model "实际模型名称"
+python scripts/workflow.py review-design work/my-deck
+python scripts/workflow.py approve-design work/my-deck --reviewer "审稿人姓名" --digest "用户确认的图稿摘要"
 python scripts/workflow.py handoff work/my-deck
 ```
 
-`handoff` 要求批准仍有效，且全部计划页面都有独立、已登记的完整设计图。它生成 `design/handoff.json`、`build/design-gallery.html` 及 `build/drafts/` 下的单页视觉稿 PPTX。策划或设计图有改动时，需要重新核验相应记录并交接。
+`review-design` 生成画廊和图稿摘要。请用户查看设计图并确认满意程度。用户可以指出具体页面和问题、描述想要的结果或追加案例，按反馈迭代后再次确认。用户明确同意当前整套图后再运行 `approve-design` 和 `handoff`。交接产物含 `design/handoff.json`、画廊和 `build/drafts/` 下的单页 PPTX。
 
 ### 第二阶段
 
@@ -87,3 +92,7 @@ python scripts/workflow.py compare work/my-deck
 打开 `build/compare.html` 逐页对照设计图与渲染图，记录修改和结果。在其他环境中，可使用支持 PPTX 的渲染器，按页编号将 PNG 保存至 `build/rendered/`。
 
 更多细节见[制作操作手册](docs/workflow.md)和[生图提示词](docs/prompts.md)。运行 `python scripts/smoke.py` 可验证完整两阶段流程。Windows 上可加 `--powerpoint` 实际渲染虚构示例。示例使用程序生成的测试图片，不代表生图质量验收。
+
+## 许可证
+
+仓库代码与自制示例按 [MIT](LICENSE) 发布。项目资料、用户参考图和实际演示稿保存在本地 `work/`。
